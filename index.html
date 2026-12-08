@@ -54,10 +54,21 @@ function drawings(){if(!drawingData)return;const p=$('part').value;$('drawing-ca
 const hex=h=>new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)));
 async function unlock(pass){const p=await(await fetch('data/p.json')).json();const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:hex(p.salt),iterations:p.iter,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
  const dec=async n=>{const b=new Uint8Array(await(await fetch('data/'+n)).arrayBuffer());return crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},k,b.slice(12))};
- const meta=JSON.parse(new TextDecoder().decode(await dec('k.bin')));measured=meta.measured;stoneData=meta.stones;dec('s.bin').then(b=>{stoneImg=URL.createObjectURL(new Blob([b],{type:'image/jpeg'}));drawings()});$('gate').classList.add('hidden');$('status').textContent='Loading model…';
+ const meta=JSON.parse(new TextDecoder().decode(await dec('k-r20.bin')));measured=meta.measured;stoneData=meta.stones;dec('s.bin').then(b=>{stoneImg=URL.createObjectURL(new Blob([b],{type:'image/jpeg'}));drawings()});$('gate').classList.add('hidden');$('status').textContent='Loading model…';
  for(const part of ['whole','base','lid'])for(const v of ['top','front','side'])dec(`d-${part}-${v}.bin`).then(b=>{drawUrl[part+'-'+v]=URL.createObjectURL(new Blob([b],{type:'image/jpeg'}));if(Object.keys(drawUrl).length===9){drawingData=meta.drawings;drawings()}});
- const buf=await dec('m.bin');const loader=new GLTFLoader();const dr=new DRACOLoader();dr.setDecoderPath('./vendor/draco/');loader.setDRACOLoader(dr);
- loader.parse(buf,'',g=>{root=g.scene;scene.add(root);base=root.getObjectByName('XV-BL-10_R19_Base');lid=root.getObjectByName('Lid_Assembly');control=lid;if(!base||!lid){$('status').textContent='Model structure unavailable';return}control.position.y=0;root.updateMatrixWorld(true);initStones();for(const id of ['open','closed','play','lift'])$(id).disabled=false;setLift(0);filter()},e=>{$('status').textContent='Model could not load'})}
+ const packed = new Blob([await dec('m-r20.bin')]);
+ const buf = await new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();const loader=new GLTFLoader();const dr=new DRACOLoader();dr.setDecoderPath('./vendor/draco/');loader.setDRACOLoader(dr);
+ loader.parse(buf,'',g=>{root=g.scene;scene.add(root);base=root.getObjectByName('XV-BL-10_R19_Base');lid=root.getObjectByName('Lid_Assembly');control=lid;if(!base||!lid){$('status').textContent='Model structure unavailable';return}control.position.y=0;root.updateMatrixWorld(true);initStones();for(const id of ['open','closed','play','lift'])$(id).disabled=false;setLift(0);filter();
+ if(location.hash === '#side-wall'){
+   $('marks').checked=false;
+   $('stone-marks').checked=false;
+   if(!$('drawings').classList.contains('hidden')) $('drawing-toggle').click();
+   controls.target.set(-0.00038171,0.04731687,0.00439208);
+   camera.position.set(0.015921869,-0.020035711,-0.183218745);
+   camera.lookAt(controls.target);
+   controls.update();
+ }
+ },e=>{$('status').textContent='Model could not load'})}
 $('gate-form').onsubmit=async e=>{e.preventDefault();$('msg').textContent='Checking…';try{await unlock($('pw').value)}catch(err){$('msg').textContent='Incorrect password';$('pw').select()}};
 function project(v){const p=v.clone().project(camera);return[(p.x*.5+.5)*stage.clientWidth,(-p.y*.5+.5)*stage.clientHeight]}
 function dimensions(){const show=root&&$('marks').checked&&!(lift>0&&$('part').value==='whole');for(const id of ['lines','dx','dy','dz'])$(id).style.display=show?'block':'none';if(!show)return;displayBox=selectedBox();const a=displayBox.min,b=displayBox.max,p=.005,sz=selectedSize.clone();const lines=[[[a.x,a.y-p,b.z+p],[b.x,a.y-p,b.z+p],sz.x,'dx'],[[b.x+p,a.y-p,a.z],[b.x+p,a.y-p,b.z],sz.z,'dy'],[[b.x+p,a.y,b.z+p],[b.x+p,b.y,b.z+p],sz.y,'dz']];$('lines').innerHTML=lines.map(([a,b,val,id])=>{let p=project(new T.Vector3(...a)),q=project(new T.Vector3(...b));const el=$(id);el.textContent=fmt(val);el.style.left=Math.max(35,Math.min(stage.clientWidth-35,(p[0]+q[0])/2))+'px';el.style.top=Math.max(15,Math.min(stage.clientHeight-15,(p[1]+q[1])/2))+'px';return`<path d="M${p[0]},${p[1]}L${q[0]},${q[1]}" stroke="#4A0F1B" stroke-width="1.4"/>`}).join('')}
